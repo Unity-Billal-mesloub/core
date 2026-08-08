@@ -38,7 +38,7 @@ PSNAWP==3.0.1
 # homeassistant.components.qrcode
 # homeassistant.components.seven_segments
 # homeassistant.components.sighthound
-Pillow==12.1.1
+Pillow==12.3.0
 
 # homeassistant.components.plex
 PlexAPI==4.15.16
@@ -1277,7 +1277,7 @@ lunatone-rest-api-client==0.6.3
 lupupy==0.3.2
 
 # homeassistant.components.scrape
-lxml==6.0.1
+lxml==6.1.0
 
 # homeassistant.components.matrix
 matrix-nio==0.25.2
@@ -1290,7 +1290,7 @@ mbddns==0.1.2
 
 # homeassistant.components.mcp
 # homeassistant.components.mcp_server
-mcp==1.26.0
+mcp==1.28.1
 
 # homeassistant.components.minecraft_server
 mcstatus==12.1.0
@@ -2796,7 +2796,7 @@ youless-api==2.2.0
 youtubeaio==2.1.1
 
 # homeassistant.components.media_extractor
-yt-dlp[default]==2026.02.04
+yt-dlp[default]==2026.7.4
 
 # homeassistant.components.zamg
 zamg==0.3.6
@@ -2805,7 +2805,7 @@ zamg==0.3.6
 zcc-helper==3.7
 
 # homeassistant.components.zeroconf
-zeroconf==0.148.0
+zeroconf==0.149.16
 
 # homeassistant.components.zeversolar
 zeversolar==0.3.2
