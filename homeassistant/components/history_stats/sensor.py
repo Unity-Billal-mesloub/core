@@ -1,11 +1,9 @@
 """Component to make instant statistics about your history."""
 
-from __future__ import annotations
-
 from abc import abstractmethod
 from collections.abc import Callable, Mapping
 import datetime
-from typing import Any
+from typing import Any, override
 
 import voluptuous as vol
 
@@ -29,6 +27,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import PlatformNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device import async_entity_id_to_device
+from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.entity_platform import (
     AddConfigEntryEntitiesCallback,
     AddEntitiesCallback,
@@ -42,6 +41,7 @@ from . import HistoryStatsConfigEntry
 from .const import (
     CONF_DURATION,
     CONF_END,
+    CONF_MIN_STATE_DURATION,
     CONF_PERIOD_KEYS,
     CONF_START,
     CONF_TYPE_COUNT,
@@ -62,6 +62,8 @@ UNITS: dict[str, str] = {
     CONF_TYPE_COUNT: "",
 }
 ICON = "mdi:chart-line"
+
+DEFAULT_MIN_STATE_DURATION = datetime.timedelta(0)
 
 
 def exactly_two_period_keys[_T: dict[str, Any]](conf: _T) -> _T:
@@ -91,6 +93,9 @@ PLATFORM_SCHEMA = vol.All(
             vol.Optional(CONF_START): cv.template,
             vol.Optional(CONF_END): cv.template,
             vol.Optional(CONF_DURATION): cv.time_period,
+            vol.Optional(
+                CONF_MIN_STATE_DURATION, default=DEFAULT_MIN_STATE_DURATION
+            ): cv.time_period,
             vol.Optional(CONF_TYPE, default=CONF_TYPE_TIME): vol.In(CONF_TYPE_KEYS),
             vol.Optional(CONF_NAME, default=DEFAULT_NAME): cv.string,
             vol.Optional(CONF_UNIQUE_ID): cv.string,
@@ -120,6 +125,7 @@ async def async_setup_platform(
     start: Template | None = config.get(CONF_START)
     end: Template | None = config.get(CONF_END)
     duration: datetime.timedelta | None = config.get(CONF_DURATION)
+    min_state_duration: datetime.timedelta = config[CONF_MIN_STATE_DURATION]
     sensor_type: str = config[CONF_TYPE]
     name: str = config[CONF_NAME]
     unique_id: str | None = config.get(CONF_UNIQUE_ID)
@@ -127,7 +133,9 @@ async def async_setup_platform(
         CONF_STATE_CLASS, SensorStateClass.MEASUREMENT
     )
 
-    history_stats = HistoryStats(hass, entity_id, entity_states, start, end, duration)
+    history_stats = HistoryStats(
+        hass, entity_id, entity_states, start, end, duration, min_state_duration
+    )
     coordinator = HistoryStatsUpdateCoordinator(hass, history_stats, None, name)
     await coordinator.async_refresh()
     if not coordinator.last_update_success:
@@ -135,12 +143,10 @@ async def async_setup_platform(
     async_add_entities(
         [
             HistoryStatsSensor(
-                hass,
                 coordinator=coordinator,
                 sensor_type=sensor_type,
                 name=name,
                 unique_id=unique_id,
-                source_entity_id=entity_id,
                 state_class=state_class,
             )
         ]
@@ -161,13 +167,12 @@ async def async_setup_entry(
     async_add_entities(
         [
             HistoryStatsSensor(
-                hass,
                 coordinator=coordinator,
                 sensor_type=sensor_type,
                 name=entry.title,
                 unique_id=entry.entry_id,
-                source_entity_id=entity_id,
                 state_class=state_class,
+                device=async_entity_id_to_device(hass, entity_id),
             )
         ]
     )
@@ -189,11 +194,13 @@ class HistoryStatsSensorBase(
         super().__init__(coordinator)
         self._attr_name = name
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Entity has been added to hass."""
         await super().async_added_to_hass()
         self.async_on_remove(self.coordinator.async_setup_state_listener())
 
+    @override
     def _handle_coordinator_update(self) -> None:
         """Set attrs from value and count."""
         self._process_update()
@@ -210,14 +217,13 @@ class HistoryStatsSensor(HistoryStatsSensorBase):
 
     def __init__(
         self,
-        hass: HomeAssistant,
         *,
         coordinator: HistoryStatsUpdateCoordinator,
         sensor_type: str,
         name: str,
         unique_id: str | None,
-        source_entity_id: str,
         state_class: SensorStateClass | None,
+        device: DeviceEntry | None = None,
     ) -> None:
         """Initialize the HistoryStats sensor."""
         super().__init__(coordinator, name)
@@ -228,17 +234,14 @@ class HistoryStatsSensor(HistoryStatsSensorBase):
         self._type = sensor_type
         self._attr_state_class = state_class
         self._attr_unique_id = unique_id
-        if source_entity_id:  # Guard against empty source_entity_id in preview mode
-            self.device_entry = async_entity_id_to_device(
-                hass,
-                source_entity_id,
-            )
+        self.device_entry = device
         self._process_update()
         if self._type == CONF_TYPE_TIME:
             self._attr_device_class = SensorDeviceClass.DURATION
             self._attr_suggested_display_precision = 2
 
     @callback
+    @override
     def _process_update(self) -> None:
         """Process an update from the coordinator."""
         state = self.coordinator.data
